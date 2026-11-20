@@ -1,0 +1,9 @@
+# Local development, tests and CI (Python 3.11 + Java 17)
+pyspark==3.5.4
+pyarrow==17.0.0
+pandas==2.2.3
+boto3==1.35.36
+requests==2.32.3
+pytest==8.3.3
+moto[s3]==5.0.16
+ruff==0.7.0

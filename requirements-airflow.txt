@@ -1,0 +1,7 @@
+# Extra packages for the Airflow image.
+# boto3, pyarrow and requests already ship with the official image; they are listed
+# unpinned so the image's tested versions are kept.
+pyspark==3.5.4
+boto3
+pyarrow
+requests

@@ -1,0 +1,130 @@
+{
+  "Comment": "NYC taxi batch pipeline: for each month run ingest -> transform -> quality gate -> curate -> publish metrics on AWS Glue",
+  "StartAt": "ProcessMonths",
+  "States": {
+    "ProcessMonths": {
+      "Type": "Map",
+      "Comment": "One month at a time, in order (input: {\"months\": [{\"year\": \"2024\", \"month\": \"01\"}]})",
+      "ItemsPath": "$.months",
+      "MaxConcurrency": 1,
+      "ItemProcessor": {
+        "ProcessorConfig": { "Mode": "INLINE" },
+        "StartAt": "Ingest",
+        "States": {
+          "Ingest": {
+            "Type": "Task",
+            "Comment": "Download the TLC file and land it in raw/",
+            "Resource": "arn:aws:states:::glue:startJobRun.sync",
+            "Parameters": {
+              "JobName": "${ingest_job}",
+              "Arguments": { "--year.$": "$.year", "--month.$": "$.month" }
+            },
+            "ResultPath": null,
+            "Retry": [
+              {
+                "ErrorEquals": ["Glue.ConcurrentRunsExceededException", "Glue.InternalServiceException", "Glue.ThrottlingException"],
+                "IntervalSeconds": 30,
+                "MaxAttempts": 3,
+                "BackoffRate": 2
+              }
+            ],
+            "Next": "Transform"
+          },
+          "Transform": {
+            "Type": "Task",
+            "Comment": "PySpark: cleaning rules, deduplication, enrichment -> processed/",
+            "Resource": "arn:aws:states:::glue:startJobRun.sync",
+            "Parameters": {
+              "JobName": "${transform_job}",
+              "Arguments": { "--year.$": "$.year", "--month.$": "$.month" }
+            },
+            "ResultPath": null,
+            "Retry": [
+              {
+                "ErrorEquals": ["Glue.ConcurrentRunsExceededException", "Glue.InternalServiceException", "Glue.ThrottlingException"],
+                "IntervalSeconds": 30,
+                "MaxAttempts": 3,
+                "BackoffRate": 2
+              }
+            ],
+            "Next": "QualityGate"
+          },
+          "QualityGate": {
+            "Type": "Task",
+            "Comment": "15 data quality checks; a failed critical check fails the run (not retried)",
+            "Resource": "arn:aws:states:::glue:startJobRun.sync",
+            "Parameters": {
+              "JobName": "${quality_job}",
+              "Arguments": { "--year.$": "$.year", "--month.$": "$.month" }
+            },
+            "ResultPath": null,
+            "Retry": [
+              {
+                "ErrorEquals": ["Glue.ConcurrentRunsExceededException", "Glue.InternalServiceException", "Glue.ThrottlingException"],
+                "IntervalSeconds": 30,
+                "MaxAttempts": 3,
+                "BackoffRate": 2
+              }
+            ],
+            "Next": "BuildCurated"
+          },
+          "BuildCurated": {
+            "Type": "Task",
+            "Comment": "Aggregate tables -> curated/",
+            "Resource": "arn:aws:states:::glue:startJobRun.sync",
+            "Parameters": {
+              "JobName": "${curate_job}",
+              "Arguments": { "--year.$": "$.year", "--month.$": "$.month" }
+            },
+            "ResultPath": null,
+            "Retry": [
+              {
+                "ErrorEquals": ["Glue.ConcurrentRunsExceededException", "Glue.InternalServiceException", "Glue.ThrottlingException"],
+                "IntervalSeconds": 30,
+                "MaxAttempts": 3,
+                "BackoffRate": 2
+              }
+            ],
+            "Next": "PublishMetrics"
+          },
+          "PublishMetrics": {
+            "Type": "Task",
+            "Comment": "Write the run metrics JSON for this month",
+            "Resource": "arn:aws:states:::glue:startJobRun.sync",
+            "Parameters": {
+              "JobName": "${publish_job}",
+              "Arguments": { "--year.$": "$.year", "--month.$": "$.month" }
+            },
+            "ResultPath": null,
+            "Retry": [
+              {
+                "ErrorEquals": ["Glue.ConcurrentRunsExceededException", "Glue.InternalServiceException", "Glue.ThrottlingException"],
+                "IntervalSeconds": 30,
+                "MaxAttempts": 3,
+                "BackoffRate": 2
+              }
+            ],
+            "End": true
+          }
+        }
+      },
+      "ResultPath": "$.results",
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "PipelineFailed"
+        }
+      ],
+      "Next": "PipelineSucceeded"
+    },
+    "PipelineSucceeded": {
+      "Type": "Succeed"
+    },
+    "PipelineFailed": {
+      "Type": "Fail",
+      "Error": "PipelineFailed",
+      "Cause": "A Glue step failed. Open the failed step in the execution graph and check its CloudWatch logs."
+    }
+  }
+}

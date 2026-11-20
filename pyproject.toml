@@ -1,0 +1,22 @@
+[project]
+name = "nyc-taxi-data-lake"
+version = "1.0.0"
+description = "Batch data lake pipeline for NYC TLC taxi data with Airflow, PySpark and S3"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "scripts", "tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "dags", "scripts", "tests", "dashboard"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["pipeline", "conftest", "generate_sample_data"]

@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (git-ignored) and edit.
+
+# Must be globally unique across all of AWS (lowercase letters, numbers, hyphens)
+bucket_name = "nyc-taxi-lake-yourname-2026"
+
+region = "us-east-1"
+
+# Optional: get an email if AWS spend passes $4 this month
+budget_alert_email = ""
+
+# Keep false for a portfolio project; true = run automatically every month
+enable_monthly_schedule = false
