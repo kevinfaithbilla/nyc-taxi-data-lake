@@ -174,14 +174,48 @@ Real run on NYC TLC yellow taxi data, January to March 2024 (local stack, MacBoo
 | Month | Raw trips | Clean trips | Kept | Quality checks | Pipeline runtime |
 |---|---|---|---|---|---|
 | 2024-01 | 2,964,624 | 2,828,867 | 95.4% | 15/15 | 56 s |
-| 2024-02 | 3,007,526 | 2,858,787 | 95.0% | 15/15 | 51 s |
+| 2024-02 | 3,007,526 | 2,858,787 | 95.1% | 15/15 | 51 s |
 | 2024-03 | 3,582,628 | 3,389,700 | 94.6% | 15/15 | 52 s |
 | **Total** | **9,554,778** | **9,077,354** | **95.0%** | **45/45** | |
 
 The cleaning rules removed about 477K invalid records. The most common were impossible trip
 distances, invalid fares, out-of-range durations and invalid passenger counts.
 
+### On AWS (Glue + Step Functions)
+
+The same code was deployed with `terraform apply` (31 resources) and backfilled with
+`./run_pipeline.sh 2024-01 2024-03`. It produced **exactly the same row counts** as the local run.
+
+| Month | Raw trips | Clean trips | Rejected | Kept | Quality checks | Glue processing time |
+|---|---|---|---|---|---|---|
+| 2024-01 | 2,964,624 | 2,828,867 | 135,757 | 95.4% | 15/15 | 211 s |
+| 2024-02 | 3,007,526 | 2,858,787 | 148,739 | 95.1% | 15/15 | 230 s |
+| 2024-03 | 3,582,628 | 3,389,700 | 192,928 | 94.6% | 15/15 | 164 s |
+| **Total** | **9,554,778** | **9,077,354** | **477,424** | **95.0%** | **45/45** | **~10 min** |
+
+- The Step Functions execution took **29 min 58 s** end to end: 15 Glue jobs (5 steps × 3 months)
+  run one after another. Most of that time is Glue cluster start-up for each job, not Spark work.
+- Athena query on the curated layer: **666 ms run time, 1.33 KB scanned**, thanks to small
+  pre-aggregated tables and partition projection.
+- All resources were removed afterwards with `terraform destroy`.
+
 ## Screenshots
+
+### AWS
+
+**Step Functions: all 5 Glue steps succeeded for every month**
+
+![Step Functions execution](docs/images/aws_step_functions.png)
+
+**Athena: SQL on the curated layer (Glue Data Catalog)**
+
+![Athena query](docs/images/aws_athena.png)
+
+**S3 data lake layout**
+
+![S3 data lake](docs/images/aws_s3_lake.png)
+
+### Local
 
 **Airflow: all tasks succeeded for every month**
 
